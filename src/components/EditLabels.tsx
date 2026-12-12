@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tag, Trash2, Pencil, Check, Plus, ArrowLeft } from "lucide-react";
+import { Folder, Trash2, Pencil, Check, Plus, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect } from "react";
 import { useBackToClose } from "@/hooks/use-back-to-close";
@@ -59,7 +59,7 @@ const EditLabels: React.FC<EditLabelsProps> = ({
                         <ArrowLeft className="h-5 w-5 text-secondary" />
                         <span className="sr-only">Back</span>
                     </Button>
-                    <DialogTitle>Edit Labels</DialogTitle>
+                    <DialogTitle>Manage folders</DialogTitle>
                 </DialogHeader>
 
                 <div className="py-4 space-y-2 flex flex-col flex-1 min-h-0">
@@ -76,7 +76,7 @@ const EditLabels: React.FC<EditLabelsProps> = ({
                         <Input
                             value={newLabel}
                             onChange={(e) => setNewLabel(e.target.value)}
-                            placeholder="Create new label"
+                            placeholder="Create new folder"
                             dir="auto"
                             className="border-none shadow-none focus-visible:ring-0 px-0 placeholder:text-foreground"
                             onKeyDown={(e) => {
@@ -113,7 +113,7 @@ const EditLabels: React.FC<EditLabelsProps> = ({
                                         className="touch-target h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
                                         onClick={() => onDeleteTag(tag)}
                                     >
-                                        <Tag className="h-4 w-4 group-hover:hidden" />
+                                        <Folder className="h-4 w-4 group-hover:hidden" />
                                         <Trash2 className="h-4 w-4 hidden group-hover:block" />
                                     </Button>
                                 </div>

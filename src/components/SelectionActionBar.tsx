@@ -1,6 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React from "react";
-import { X, Pin, Archive, Trash2, Upload, Tag, RotateCcw, MoreVertical, Info } from "lucide-react";
+import { X, Pin, Archive, Trash2, Upload, Folder, RotateCcw, MoreVertical, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NoteLabels from "@/components/NoteLabels";
 import { cn } from "@/lib/utils";
@@ -128,11 +128,11 @@ export const SelectionActionBar: React.FC<SelectionActionBarProps> = ({
                 <Button
                     variant="ghost"
                     size="icon"
-                    title="Change labels"
+                    title="Change folders"
                     className="text-foreground hover:text-primary-foreground"
                     onClick={() => setIsLabelsOpen(true)}
                 >
-                    <Tag className="h-5 w-5" />
+                    <Folder className="h-5 w-5" />
                 </Button>
 
                 <NoteLabels

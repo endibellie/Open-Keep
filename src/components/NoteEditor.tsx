@@ -20,7 +20,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { X, ArrowLeft, Pin, Archive, Type, Tag, Trash2, FileDown, ListChecks, Bold, Italic, Underline, Upload, Bell, Info, Palette, Copy, Share2 } from "lucide-react";
+import { X, ArrowLeft, Pin, Archive, Type, Folder, Trash2, FileDown, ListChecks, Bold, Italic, Underline, Upload, Bell, Info, Palette, Copy, Share2 } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -1326,11 +1326,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         className="text-secondary"
                                         onClick={() => setIsLabelsOpen(true)}
                                     >
-                                        <Tag className="h-5 w-5" />
-                                        <span className="sr-only">Labels</span>
+                                        <Folder className="h-5 w-5" />
+                                        <span className="sr-only">Folders</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>Labels</p></TooltipContent>
+                                <TooltipContent><p>Folders</p></TooltipContent>
                             </Tooltip>
 
                             {/* Rich text formatting is text-notes only — checklist items are plain text,
