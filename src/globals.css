@@ -379,6 +379,23 @@
     will-change: box-shadow;
   }
 
+  /* List performance: a card well outside the viewport skips layout and
+     paint entirely (content-visibility), so a library of thousands of notes
+     only pays for the cards near the screen. The card stays in the DOM with
+     a layout box -- contain-intrinsic-size supplies its size before the
+     first render, and the leading `auto` makes the browser remember the
+     real size afterwards -- so the CSS-columns masonry, the FLIP layout
+     animation and drag reordering, which all read layout offsets, are
+     unaffected. It sits on the card root rather than an inner wrapper
+     because dnd-kit never transforms this element: the dragged copy lives
+     in the DragOverlay, and movement is played back by useFlipLayout's
+     Web Animations transforms, neither of which containment interferes
+     with. 320px is a mid-range card: title, a few lines, tags. */
+  .note-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
+  }
+
   /* ── Per-note colour tint ─────────────────────────────────────────────
      A tinted element carries --note-tint and --note-tint-dark inline (see
      lib/note-colors.ts) and CSS picks which one applies. Doing the light/dark

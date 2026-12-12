@@ -14,7 +14,6 @@ import useLongPress from "@/hooks/use-long-press";
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import { useState, useEffect } from "react";
 import { getImageSrc } from "@/lib/image-storage";
-import { sanitizeNoteHtml } from "@/lib/note-html-sanitizer";
 import { htmlToPlainText } from "@/utils/note-markdown-format";
 
 export interface NoteCardProps {
@@ -137,6 +136,13 @@ const NoteCard: React.FC<NoteCardProps> = ({
 
   // The card is a button (open, or move with the keyboard); name it by its
   // title, or the start of its text when it has none.
+  // The list only ever shows the start of a note (the preview below is
+  // capped at 300px tall), so the card renders a truncated plain-text
+  // preview instead of the note's full HTML document: parsing and laying
+  // out every note in full, images of formatting and all, is what made
+  // long lists expensive. The full content still loads in the editor.
+  const previewText = parsedItems ? "" : htmlToPlainText(note.content).slice(0, 700);
+
   const accessibleName = note.title.trim()
     ? note.title
     : ((parsedItems ? parsedItems.map((item) => item.content).join(", ") : htmlToPlainText(note.content))
@@ -217,6 +223,8 @@ const NoteCard: React.FC<NoteCardProps> = ({
                 alt=""
                 className="w-full h-full object-cover"
                 draggable={false}
+                loading="lazy"
+                decoding="async"
               />
             </div>
           )}
@@ -331,10 +339,9 @@ const NoteCard: React.FC<NoteCardProps> = ({
             </div>
           );
         })() : (
-          <div
-            className="auto-dir text-sm text-secondary-foreground max-h-[300px] overflow-hidden text-ellipsis prose prose-sm max-w-none min-w-0 w-full dark:prose-invert prose-p:my-0 prose-headings:my-1 [overflow-wrap:anywhere] [word-break:break-word] [&_*]:[overflow-wrap:anywhere] [&_*]:[word-break:break-word] pointer-events-none [&_a]:no-underline [&_a]:text-inherit [&_a]:cursor-default"
-            dangerouslySetInnerHTML={{ __html: sanitizeNoteHtml(note.content) }}
-          />
+          <div className="auto-dir whitespace-pre-wrap text-sm text-secondary-foreground max-h-[300px] overflow-hidden min-w-0 w-full max-w-full [overflow-wrap:anywhere] [word-break:break-word] pointer-events-none">
+            {previewText}
+          </div>
         )}
         {note.tags.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1 w-full max-w-full overflow-hidden">
@@ -424,4 +431,9 @@ const NoteCard: React.FC<NoteCardProps> = ({
   );
 };
 
-export default NoteCard;
+// Memoized: the list mounts one card per note and Index re-renders on
+// search keystrokes, selection changes and sync state flips; a card whose
+// note object and handlers are unchanged has nothing new to draw. (The
+// sortable wrapper is memoized too, so the `sortable` prop object it
+// builds keeps a stable identity and doesn't defeat this.)
+export default React.memo(NoteCard);
