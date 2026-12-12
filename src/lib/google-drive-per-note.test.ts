@@ -23,7 +23,16 @@ vi.mock("@/lib/image-storage", () => ({
     restoreImagesFromBase64: async () => [],
 }));
 
-import { buildPerNoteIndex, diffPerNoteIndex, hashNoteContent, referencedImageIds } from "@/lib/google-drive-per-note";
+import {
+    applyFolderTags,
+    buildPerNoteIndex,
+    classifyDiscoveredNote,
+    diffFolderTags,
+    diffPerNoteIndex,
+    folderTagsForPath,
+    hashNoteContent,
+    referencedImageIds,
+} from "@/lib/google-drive-per-note";
 
 const note = (id: string, overrides: Partial<Note> = {}): Note => ({
     id,
@@ -79,6 +88,73 @@ describe("buildPerNoteIndex + diffPerNoteIndex", () => {
         const diff = diffPerNoteIndex(index, [note("c")]);
         expect(diff.toDownload).toEqual(["a"]);
         expect(diff.localChanged).toEqual(["c"]);
+    });
+});
+
+describe("folderTagsForPath", () => {
+    it("turns each path segment into a tag, in path order", () => {
+        expect(folderTagsForPath(["Work", "Projects"])).toEqual(["Work", "Projects"]);
+        expect(folderTagsForPath(["Recipes"])).toEqual(["Recipes"]);
+        expect(folderTagsForPath([])).toEqual([]);
+    });
+
+    it("trims, drops empties and de-duplicates", () => {
+        expect(folderTagsForPath([" Recipes ", "", "Recipes", "Baking"])).toEqual(["Recipes", "Baking"]);
+    });
+});
+
+describe("diffFolderTags + applyFolderTags", () => {
+    it("a move from Recipes to Baking loses Recipes and gains Baking", () => {
+        expect(diffFolderTags(["Recipes"], ["Baking"])).toEqual({ added: ["Baking"], removed: ["Recipes"] });
+        expect(applyFolderTags(["Recipes", "Personal"], ["Recipes"], ["Baking"])).toEqual(["Personal", "Baking"]);
+    });
+
+    it("a move into a nested folder adds every new segment and keeps the shared one", () => {
+        const tags = applyFolderTags(["Work"], ["Work"], ["Work", "Projects"]);
+        expect(tags).toEqual(["Work", "Projects"]);
+    });
+
+    it("never removes a tag that was applied in the app, even if it shares a folder's name", () => {
+        // "Recipes" here is a user-applied tag (oldFolderTags is empty: it was
+        // never folder-derived), so moving the file out of all folders must
+        // leave it alone.
+        expect(applyFolderTags(["Recipes"], [], [])).toEqual(["Recipes"]);
+        // And a no-op move returns the same array.
+        const tags = ["Work", "Personal"];
+        expect(applyFolderTags(tags, ["Work"], ["Work"])).toBe(tags);
+    });
+
+    it("moving a note back to the root removes exactly its folder-derived tags", () => {
+        expect(applyFolderTags(["Work", "Projects", "Personal"], ["Work", "Projects"], [])).toEqual(["Personal"]);
+    });
+});
+
+describe("classifyDiscoveredNote (move vs delete discrimination)", () => {
+    const entry = { title: "A", updatedAt: 1, hash: "h", fileId: "file-1", path: "Recipes", folderTags: ["Recipes"] };
+
+    it("same file ID at the same path is tracked", () => {
+        expect(classifyDiscoveredNote(entry, { fileId: "file-1", path: "Recipes" })).toBe("tracked");
+    });
+
+    it("same file ID at a new path is a move, not a delete + create", () => {
+        expect(classifyDiscoveredNote(entry, { fileId: "file-1", path: "Baking" })).toBe("moved");
+    });
+
+    it("a file with no index entry is adopted", () => {
+        expect(classifyDiscoveredNote(undefined, { fileId: "file-9", path: "Recipes" })).toBe("adopted");
+    });
+});
+
+describe("buildPerNoteIndex with locations", () => {
+    it("records file ID, path and folder tags for located notes only", () => {
+        const notes = [note("a"), note("b")];
+        const locations = new Map([
+            ["a", { fileId: "file-1", path: "Work/Projects", folderTags: ["Work", "Projects"] }],
+        ]);
+        const index = buildPerNoteIndex(syncData(notes), 5000, 0, undefined, locations);
+        expect(index.notes["a"]).toMatchObject({ fileId: "file-1", path: "Work/Projects", folderTags: ["Work", "Projects"] });
+        expect(index.notes["b"].fileId).toBeUndefined();
+        expect(index.notes["b"].folderTags).toBeUndefined();
     });
 });
 
