@@ -112,6 +112,14 @@ const Index = () => {
   const [isEditLabelsOpen, setIsEditLabelsOpen] = useState(false);
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
   const [exitingNoteIds, setExitingNoteIds] = useState<Set<string>>(new Set());
+  // Progressive rendering (minimal windowing): the list is a CSS-columns
+  // masonry grid with drag reordering, which true virtualization can't be
+  // dropped into. Instead only the first window of notes is mounted, and
+  // scrolling reveals more — a large imported library no longer mounts
+  // thousands of cards (and their banner images) in one render.
+  const NOTES_RENDER_WINDOW = 60;
+  const [visibleNoteCount, setVisibleNoteCount] = useState(NOTES_RENDER_WINDOW);
+  const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [customTags, setCustomTags] = useState<string[]>(readCustomTags);
@@ -981,6 +989,12 @@ const Index = () => {
   const pinnedOrdered = reorder.orderFor("pinned", pinnedNotes);
   const otherOrdered = reorder.orderFor("others", otherNotes);
   const allOrdered = reorder.orderFor("all", filteredNotes);
+  const totalOrderedCount = showPinnedSections
+    ? pinnedOrdered.length + otherOrdered.length
+    : allOrdered.length;
+  const pinnedVisible = pinnedOrdered.slice(0, visibleNoteCount);
+  const otherVisible = otherOrdered.slice(0, visibleNoteCount);
+  const allVisible = allOrdered.slice(0, visibleNoteCount);
   const draggedNote = reorder.activeId ? notes.find((n) => n.id === reorder.activeId) : undefined;
 
   // The editor dialog mounts in the same commit that opens it, so its final
@@ -999,6 +1013,29 @@ const Index = () => {
   useFlipLayout(pinnedGridRef, layoutKey(pinnedOrdered));
   useFlipLayout(otherGridRef, layoutKey(otherOrdered));
   useFlipLayout(allGridRef, layoutKey(allOrdered));
+
+  // Reset the render window whenever the visible set changes shape.
+  useEffect(() => {
+    setVisibleNoteCount(NOTES_RENDER_WINDOW);
+  }, [selectedTag, searchTerm, sortMode, viewMode]);
+
+  // Reveal the next window as the sentinel after the lists scrolls into view.
+  useEffect(() => {
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleNoteCount((count) =>
+            count < totalOrderedCount ? count + NOTES_RENDER_WINDOW : count
+          );
+        }
+      },
+      { rootMargin: "800px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [totalOrderedCount]);
 
   const handleNewTextNote = () => {
     const newNoteSkeleton: Note = {
@@ -1682,8 +1719,8 @@ const Index = () => {
                     columnGap: isMobile ? "0.5rem" : "1rem",
                   } : undefined}
                 >
-                  <SortableContext items={pinnedOrdered.map((n) => n.id)} strategy={noSortingTransforms}>
-                  {pinnedOrdered.map((note) => (
+                  <SortableContext items={pinnedVisible.map((n) => n.id)} strategy={noSortingTransforms}>
+                  {pinnedVisible.map((note) => (
                     <SortableNoteCard
                       key={note.id}
                       listId="pinned"
@@ -1723,8 +1760,8 @@ const Index = () => {
                     columnGap: isMobile ? "0.5rem" : "1rem",
                   } : undefined}
                 >
-                  <SortableContext items={otherOrdered.map((n) => n.id)} strategy={noSortingTransforms}>
-                  {otherOrdered.map((note) => (
+                  <SortableContext items={otherVisible.map((n) => n.id)} strategy={noSortingTransforms}>
+                  {otherVisible.map((note) => (
                     <SortableNoteCard
                       key={note.id}
                       listId="others"
@@ -1761,8 +1798,8 @@ const Index = () => {
               columnGap: isMobile ? "0.5rem" : "1rem",
             } : undefined}
           >
-            <SortableContext items={allOrdered.map((n) => n.id)} strategy={noSortingTransforms}>
-            {!isLoading && allOrdered.map((note) => (
+            <SortableContext items={allVisible.map((n) => n.id)} strategy={noSortingTransforms}>
+            {!isLoading && allVisible.map((note) => (
               <SortableNoteCard
                 key={note.id}
                 listId="all"
@@ -1806,6 +1843,9 @@ const Index = () => {
         document.body
         )}
         </DndContext>
+        {visibleNoteCount < totalOrderedCount && (
+          <div ref={loadMoreSentinelRef} aria-hidden="true" className="h-4 w-full" />
+        )}
       </div>
 
       {/* Mounted once the notes are showing (or on demand), so the editor's and
