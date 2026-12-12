@@ -119,19 +119,19 @@ index 4e8b554273a248e8e3e26c032f507e126907c054..5da98be5a60b22e71582769439ebfe18
  
 +            // The account sheet only lists Google accounts already on the device
 +            // and has no "add account" option. When an interactive request finds
-+            // none, retry once with Google's full sign-in screen, which does.
++            // none, reject cleanly instead of retrying on the same PluginCall.
 +            boolean forcePromptValue = options.optBoolean("forcePrompt", false);
 +            boolean alreadyOnSignInScreen = options.optBoolean(SIGN_IN_WITH_GOOGLE_SCREEN, false);
 +            if ((forcePromptValue || !filterByAuthorizedAccountsValue) && !alreadyOnSignInScreen) {
-+                Log.i(LOG_TAG, "No Google account in the account sheet. Retrying with the full Sign in with Google screen.");
-+                try {
-+                    options.put(SIGN_IN_WITH_GOOGLE_SCREEN, true);
-+                    call.getData().put("options", options);
-+                } catch (JSONException ex) {
-+                    call.reject("Google Sign-In failed: " + ex.getMessage());
-+                    return;
-+                }
-+                login(call, config);
++                Log.i(LOG_TAG, "No Google account in the account sheet. Rejecting with NO_GOOGLE_ACCOUNT.");
++                // No recursive login(call, config) retry: a Capacitor
++                // PluginCall is one-shot, and reusing it for a second
++                // credential request can leave the JS promise unsettled
++                // (or settled by the dismissed sheet's cancellation).
++                // Reject cleanly with NO_GOOGLE_ACCOUNT instead; the JS
++                // layer maps that code to add-an-account guidance, and a
++                // deliberate user retry starts a fresh call.
++                call.reject("Google Sign-In failed: no Google account available", NO_GOOGLE_ACCOUNT_CODE, e);
 +                return;
 +            }
 +            if (alreadyOnSignInScreen) {

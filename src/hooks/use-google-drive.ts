@@ -64,13 +64,26 @@ export class GoogleTokenServiceUnavailable extends Error {
     }
 }
 
+const TOKEN_EXCHANGE_TIMEOUT_MS = 30_000;
+
 const requestGoogleTokens = async (
     payload: { code: string; redirectUri?: string } | { refreshToken: string }
 ): Promise<GoogleTokenEndpointResponse> => {
-    const { data, error } = await supabase.functions.invoke<GoogleTokenEndpointResponse>(
-        "google-token-exchange",
-        { body: payload }
-    );
+    // supabase.functions.invoke has no timeout of its own; a hung invoke
+    // would leave the token-ensure promise (google-drive-auth-state.ts)
+    // unsettled and wedge every later sync until the app is restarted.
+    const { data, error } = await Promise.race([
+        supabase.functions.invoke<GoogleTokenEndpointResponse>(
+            "google-token-exchange",
+            { body: payload }
+        ),
+        new Promise<never>((_, reject) =>
+            setTimeout(
+                () => reject(new GoogleTokenServiceUnavailable("Google token service timed out")),
+                TOKEN_EXCHANGE_TIMEOUT_MS
+            )
+        ),
+    ]);
     if (error) {
         // supabase-js throws away the response body on a non-2xx, leaving only
         // "Edge Function returned a non-2xx status code". Recover it so a
@@ -121,7 +134,7 @@ const emailFromIdToken = (idToken?: string): string | null => {
     }
 };
 
-/** Stores the fresh tokens; throws (and blocks) if Drive scope was not granted. */
+/** Stores the fresh tokens; throws (and blocks) only if Google affirmatively lists scopes without Drive. */
 const persistTokenResponse = (tokens: GoogleTokenEndpointSuccess): string => {
     // Google only returns a refresh_token on first consent or forced refresh;
     // when absent, the previously stored one remains valid.
@@ -130,7 +143,18 @@ const persistTokenResponse = (tokens: GoogleTokenEndpointSuccess): string => {
     }
 
     const grantedScopes = tokens.scope || "";
-    if (!grantedScopes.includes("auth/drive.file")) {
+    // Google does not guarantee the token response's `scope` string lists
+    // every granted scope: on Android the drive.file scope is granted by the
+    // device-side Authorization API, and the server-auth-code exchange can
+    // return a scope string that omits it even after a fully successful
+    // sign-in. Hard-failing then (as this used to) rejected a good sign-in
+    // and triggered a second account picker. Only fail when Google
+    // affirmatively lists scopes and drive.file is absent; when no scope
+    // string comes back at all, proceed and let the first real Drive call
+    // be the scope check (runWithFreshDriveToken already retries on scope
+    // 403s, and isGoogleDriveScopeError classifies them).
+    console.log("Google token granted scopes:", grantedScopes || "(none reported)");
+    if (grantedScopes && !grantedScopes.includes("auth/drive.file")) {
         blockGoogleDriveScopeAuth();
         setAccessToken("");
         throw new Error(
@@ -202,6 +226,20 @@ const initNativeGoogleAuth = async () => {
 // Rejection code from our social-login patch when neither the account sheet
 // nor Google's full sign-in screen could offer a Google account.
 const NO_GOOGLE_ACCOUNT_CODE = "NO_GOOGLE_ACCOUNT";
+
+/**
+ * True when a sign-in failure is the user cancelling (picker dismissed,
+ * Google status 12501, or the plugin's USER_CANCELLED code). A cancellation
+ * is a decision, not a failure to retry: re-prompting after one is what
+ * produced the "picker pops up again, then 'sign in cancelled by user'"
+ * loop.
+ */
+const isUserCancelledSignIn = (error: unknown): boolean => {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "USER_CANCELLED") return true;
+    const message = error instanceof Error ? error.message : String(error ?? "");
+    return /cancelled|canceled|12501|GetCredentialCancellationException/i.test(message);
+};
 
 const nativeSignInErrorMessage = (error: unknown): string => {
     const code = (error as { code?: unknown } | null)?.code;
@@ -306,17 +344,23 @@ const nativeGoogleEnsureDriveToken = async (isExplicitLogin = false): Promise<st
         } catch (e) {
             // The forced picker would hit the same unreachable endpoint.
             if (e instanceof GoogleTokenServiceUnavailable) throw e;
-            console.log("Silent sign-in attempt failed", e);
-            if (!isExplicitLogin) {
+            if (isUserCancelledSignIn(e)) {
+                // The user dismissed the picker: that is a decision, not a
+                // reason to immediately show the picker again.
+                console.log("Google sign-in cancelled by user");
                 throw e;
             }
+            console.log("Google sign-in attempt failed", e);
+            // Surface the real error. This used to fall through to a "last
+            // resort" second attempt that logged the user out and forced
+            // the account picker again — converting almost any first-attempt
+            // failure (including ones raised *after* a successful pick, e.g.
+            // the token scope check) into a second picker that then raced
+            // the first flow's teardown and died as "sign in cancelled by
+            // user". A forced re-consent remains available as a deliberate
+            // user action: Disconnect, then Connect again.
+            throw e;
         }
-
-        console.log("Falling back to forced Google account picker / re-consent...");
-        // 4. Last resort: force the account picker so the user can pick & re-consent.
-        const accessToken = await nativeGoogleSignInAndExchange(true, true);
-        clearGoogleDriveScopeBlock();
-        return accessToken;
     });
 };
 

@@ -5,6 +5,10 @@ import { parseSyncData, serializeSyncData } from "@/lib/sync-data";
 import { emptySyncData, isSameSyncData, mergeSyncData, takeSide, type SyncData, type SyncMergeResult, type SyncNotesOptions } from "@/lib/sync-merge";
 import { normalizeCloudMasterKeyPayload } from "@/lib/cloud-master-key";
 
+/** Network timeouts for Drive requests; generous, because a sync uploads the whole vault as one body. */
+const DRIVE_CONNECT_TIMEOUT_MS = 30_000;
+const DRIVE_READ_TIMEOUT_MS = 120_000;
+
 const FOLDER_NAME = "Open Keep Notes";
 const NOTES_FILE_NAME = "notes.json";
 const ENCRYPTED_KEY_FILE_NAME = "encrypted_master_key.json";
@@ -45,12 +49,16 @@ const driveRequest = async (
     const headers = options?.headers ?? {};
 
     if (Capacitor.isNativePlatform()) {
+        // Without explicit timeouts a stalled connection leaves this promise
+        // (and the whole sync built on it) unsettled indefinitely.
         const response = await CapacitorHttp.request({
             url,
             method,
             headers,
             data: options?.body,
             responseType: "text",
+            connectTimeout: DRIVE_CONNECT_TIMEOUT_MS,
+            readTimeout: DRIVE_READ_TIMEOUT_MS,
         });
 
         const body =
@@ -67,11 +75,19 @@ const driveRequest = async (
         return { status: response.status, body };
     }
 
-    const response = await fetch(url, {
-        method,
-        headers,
-        body: options?.body,
-    });
+    const abort = new AbortController();
+    const abortTimer = setTimeout(() => abort.abort(), DRIVE_READ_TIMEOUT_MS);
+    let response: Response;
+    try {
+        response = await fetch(url, {
+            method,
+            headers,
+            body: options?.body,
+            signal: abort.signal,
+        });
+    } finally {
+        clearTimeout(abortTimer);
+    }
     const body = await response.text();
 
     if (!response.ok) {

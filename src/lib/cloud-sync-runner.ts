@@ -162,7 +162,32 @@ const isOurPreviousWrap = async (cloudPayload: string, cache: string | null): Pr
     return fromPin !== null && await canDecryptCloudMasterKey(cloudPayload, fromPin);
 };
 
+/**
+ * Providers with a sync currently running. Checked-and-set synchronously at
+ * runCloudSync entry: the previous guards were React state (isSyncing via a
+ * DOM event, updated asynchronously), so two triggers landing in the same
+ * tick — launch effect + resume listener, editor-close + resume — could
+ * both pass and run two syncs concurrently against the same local DB.
+ */
+const cloudSyncInFlight = new Set<CloudSyncProvider>();
+
 export const runCloudSync = async (
+    adapter: CloudSyncAdapter,
+    request: CloudSyncRequest = {}
+): Promise<SyncResult> => {
+    if (cloudSyncInFlight.has(adapter.provider)) {
+        console.log(`[${adapter.label} Sync] Sync already in progress — skipping concurrent run`);
+        return { status: "error", message: "Sync already in progress" };
+    }
+    cloudSyncInFlight.add(adapter.provider);
+    try {
+        return await runCloudSyncInner(adapter, request);
+    } finally {
+        cloudSyncInFlight.delete(adapter.provider);
+    }
+};
+
+const runCloudSyncInner = async (
     adapter: CloudSyncAdapter,
     { forceResolution, cloudPayload, providedPin, silent = false }: CloudSyncRequest = {}
 ): Promise<SyncResult> => {
@@ -343,8 +368,13 @@ export const runCloudSync = async (
         let savedCount = 0;
         let skippedCount = 0;
         let unchangedCount = 0;
-        await Promise.all(
-            mergedNotes.map(async (mergedNote) => {
+        // Write back in small batches rather than one unbounded Promise.all:
+        // every saveNote is a native bridge call, and on Android each one
+        // also triggers a widget refresh, so hundreds of concurrent saves
+        // (e.g. a large imported vault) serialize and thrash against the
+        // single-connection DB and can stall the WebView into a freeze.
+        const WRITE_BACK_BATCH_SIZE = 8;
+        const writeBackNote = async (mergedNote: Note): Promise<void> => {
                 const current = currentLocalMap.get(mergedNote.id);
                 // A drag on this device while the sync ran changed only the position
                 // (custom order), which merges on its own timestamp: keep the later one.
@@ -376,8 +406,10 @@ export const runCloudSync = async (
                 }
                 await saveNote(note, { skipLimits: true });
                 savedCount++;
-            })
-        );
+        };
+        for (let i = 0; i < mergedNotes.length; i += WRITE_BACK_BATCH_SIZE) {
+            await Promise.all(mergedNotes.slice(i, i + WRITE_BACK_BATCH_SIZE).map(writeBackNote));
+        }
         console.log(`${logTag} Write-back complete: ${savedCount} saved, ${unchangedCount} unchanged, ${skippedCount} skipped (local was newer)`);
         // Only now does the local DB hold the merged notes. Until the write-back
         // finished, a merge that wiped it had local-only notes in memory alone (C1-29).
