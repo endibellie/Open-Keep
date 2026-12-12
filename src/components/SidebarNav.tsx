@@ -1,7 +1,7 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Lightbulb, Tag, Archive, Pencil, Trash2 } from "lucide-react";
+import { Lightbulb, Folder, Archive, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +70,7 @@ const SidebarNav: React.FC<SidebarNavProps> = ({ uniqueTags, onClose, onEditLabe
       <div className="pt-4 flex flex-col gap-1">
         {uniqueTags.length === 0 && (
           <p className={cn("text-sm text-muted-foreground px-4 whitespace-nowrap overflow-hidden", collapsed && "opacity-0 group-hover/sidebar:opacity-100 transition-opacity")}>
-            No labels yet.
+            No folders yet.
           </p>
         )}
         {uniqueTags.map((tag) => (
@@ -82,7 +82,7 @@ const SidebarNav: React.FC<SidebarNavProps> = ({ uniqueTags, onClose, onEditLabe
             onClick={handleNavigation}
           >
             <Link to={`/?tag=${encodeURIComponent(tag)}`} draggable={false} title={tag} aria-label={collapsed ? tag : undefined}>
-              <Tag />
+              <Folder />
               <span dir="auto" className={labelClass}>{tag}</span>
             </Link>
           </Button>
@@ -92,11 +92,11 @@ const SidebarNav: React.FC<SidebarNavProps> = ({ uniqueTags, onClose, onEditLabe
             variant="ghost"
             className={cn(itemClass, "mt-1")}
             onClick={onEditLabels}
-            title={collapsed ? "Edit labels" : undefined}
-            aria-label={collapsed ? "Edit labels" : undefined}
+            title={collapsed ? "Manage folders" : undefined}
+            aria-label={collapsed ? "Manage folders" : undefined}
           >
             <Pencil />
-            <span className={labelClass}>Edit labels</span>
+            <span className={labelClass}>Manage folders</span>
           </Button>
         )}
       </div>

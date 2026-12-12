@@ -1567,14 +1567,14 @@ const Index = () => {
 
     // Check if it already exists
     if (uniqueTags.includes(tag)) {
-      showSuccess(`Label "${tag}" already exists`);
+      showSuccess(`Folder "${tag}" already exists`);
       return;
     }
 
     // Recorded so re-creating a label deleted earlier (here or elsewhere) sticks (C1-19)
     recordTagChange(tag, false);
     setCustomTags(prev => [...prev, tag]);
-    showSuccess(`Label "${tag}" created`);
+    showSuccess(`Folder "${tag}" created`);
   };
 
   // Quietly adds or removes one label from the list, recording it for sync like any

@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Check, Plus, Tag, ArrowLeft } from "lucide-react";
+import { Check, Plus, Folder, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface NoteLabelsProps {
@@ -53,7 +53,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[340px] max-h-[75vh] p-0 gap-0 flex flex-col overflow-hidden rounded-dialog text-text-primary dark:text-text-primary">
-                <DialogTitle className="sr-only">Label note</DialogTitle>
+                <DialogTitle className="sr-only">Add to folder</DialogTitle>
 
                 {/* Header: back arrow + inline label input, Keep-style */}
                 <div className="flex items-center gap-1 pl-1 pr-3 py-2 shrink-0">
@@ -69,7 +69,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                         autoFocus
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Enter label name"
+                        placeholder="Enter folder name"
                         dir="auto"
                         className="border-none shadow-none focus-visible:ring-0 px-1 h-9 text-base bg-transparent text-text-primary dark:text-text-primary placeholder:text-muted-foreground"
                         onKeyDown={(e) => {
@@ -102,7 +102,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                                     }
                                 }}
                             >
-                                <Tag className="h-5 w-5 shrink-0 text-secondary" />
+                                <Folder className="h-5 w-5 shrink-0 text-secondary" />
                                 <span dir="auto" className="flex-1 min-w-0 text-base truncate text-left" title={tag}>{tag}</span>
                                 <div className={cn(
                                     "h-5 w-5 shrink-0 rounded-[3px] border-2 border-secondary flex items-center justify-center transition-colors",
@@ -116,7 +116,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                     })}
 
                     {filteredTags.length === 0 && !showCreateOption && (
-                        <p className="px-4 py-6 text-sm text-muted-foreground">No labels yet.</p>
+                        <p className="px-4 py-6 text-sm text-muted-foreground">No folders yet.</p>
                     )}
                 </div>
 
