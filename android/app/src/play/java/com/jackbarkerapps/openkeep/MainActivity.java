@@ -39,6 +39,21 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 Log.i("Google Activity Result", "SocialLogin plugin instance is not SocialLoginPlugin");
                 return;
             }
+            if (resultCode == RESULT_CANCELED) {
+                // The authorization screen was cancelled or dismissed (by the
+                // user, or by Google). Forward it as a cancellation with no
+                // data instead of passing possibly-null/stale data through
+                // the success path, where it could be misread as a completed
+                // sign-in or dropped without ever settling the plugin call.
+                Log.i("Google Activity Result", "Google authorization cancelled (resultCode=RESULT_CANCELED)");
+                ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, null);
+                return;
+            }
+            if (data == null) {
+                Log.i("Google Activity Result", "Google authorization returned no data");
+                ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, null);
+                return;
+            }
             ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
         }
     }
