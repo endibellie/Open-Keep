@@ -10,8 +10,8 @@ const DRIVE_CONNECT_TIMEOUT_MS = 30_000;
 const DRIVE_READ_TIMEOUT_MS = 120_000;
 
 const FOLDER_NAME = "Open Keep Notes";
-const NOTES_FILE_NAME = "notes.json";
-const ENCRYPTED_KEY_FILE_NAME = "encrypted_master_key.json";
+export const NOTES_FILE_NAME = "notes.json";
+export const ENCRYPTED_KEY_FILE_NAME = "encrypted_master_key.json";
 
 let isInitialized = false;
 let globalAccessToken: string | null = null;
@@ -38,7 +38,7 @@ export class GoogleDriveHttpError extends Error {
     }
 }
 
-const driveRequest = async (
+export const driveRequest = async (
     method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
     url: string,
     options?: {
@@ -252,7 +252,7 @@ export const clearGoogleDriveSession = (): void => {
     clearCachedDriveIds();
 };
 
-const resolveFolderId = async (): Promise<string> => {
+export const resolveFolderId = async (): Promise<string> => {
     const cached = getCachedId(FOLDER_ID_CACHE_KEY);
     if (cached) return cached;
 
@@ -261,7 +261,7 @@ const resolveFolderId = async (): Promise<string> => {
     return folderId;
 };
 
-const findChildFile = async (folderId: string, fileName: string): Promise<string | null> => {
+export const findChildFile = async (folderId: string, fileName: string): Promise<string | null> => {
     const cacheKey = childFileCacheKey(folderId, fileName);
     const cached = getCachedId(cacheKey);
     if (cached) return cached;
@@ -283,7 +283,7 @@ const findChildFile = async (folderId: string, fileName: string): Promise<string
 };
 
 /** Runs a Drive operation; on not-found (stale cached IDs) clears the cache and retries once. */
-const withStaleCacheRetry = async <T>(work: () => Promise<T>): Promise<T> => {
+export const withStaleCacheRetry = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
         return await work();
     } catch (error) {
@@ -323,7 +323,7 @@ const downloadMasterKey = async (fileId: string): Promise<string | null> => {
     }
 };
 
-const downloadNotes = async (fileId: string): Promise<SyncData> => {
+export const downloadNotes = async (fileId: string): Promise<SyncData> => {
     try {
         const token = getGoogleAccessToken();
         if (!token) throw new Error("No access token found");
@@ -393,7 +393,7 @@ const downloadNotes = async (fileId: string): Promise<SyncData> => {
     }
 };
 
-const uploadFileContent = async (
+export const uploadFileContent = async (
     fileName: string,
     mimeType: string,
     folderId: string,
@@ -467,7 +467,7 @@ const uploadNotes = async (
     await uploadFileContent(NOTES_FILE_NAME, "text/plain", folderId, fileContent, fileId);
 };
 
-const uploadMasterKey = async (folderId: string, payload: string, fileId: string | null): Promise<void> => {
+export const uploadMasterKey = async (folderId: string, payload: string, fileId: string | null): Promise<void> => {
     await uploadFileContent(ENCRYPTED_KEY_FILE_NAME, "text/plain", folderId, payload, fileId);
 };
 
@@ -557,7 +557,7 @@ export const deleteRemoteData = async (): Promise<void> => {
         // themselves, so it can't tell whether the folder is really empty — and deleting the
         // folder would take those files with it.
         const q = encodeURIComponent(
-            `'${folderId}' in parents and trashed=false and (name='${NOTES_FILE_NAME}' or name='${ENCRYPTED_KEY_FILE_NAME}')`
+            `'${folderId}' in parents and trashed=false and (name='${NOTES_FILE_NAME}' or name='${ENCRYPTED_KEY_FILE_NAME}' or name='index.json')`
         );
         const { body } = await driveRequest("GET", `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=100`, {
             headers: getHeaders(),
@@ -565,6 +565,31 @@ export const deleteRemoteData = async (): Promise<void> => {
         const files: { id: string }[] = JSON.parse(body).files ?? [];
         for (const file of files) {
             await driveRequest("DELETE", `https://www.googleapis.com/drive/v3/files/${file.id}`, {
+                headers: getHeaders(),
+            });
+        }
+
+        // Per-note sync layout (lib/google-drive-per-note.ts): delete the
+        // notes/ and images/ subfolders' contents, then the subfolders.
+        const subQuery = encodeURIComponent(
+            `'${folderId}' in parents and trashed=false and mimeType='application/vnd.google-apps.folder' and (name='notes' or name='images')`
+        );
+        const { body: subBody } = await driveRequest("GET", `https://www.googleapis.com/drive/v3/files?q=${subQuery}&fields=files(id)&pageSize=100`, {
+            headers: getHeaders(),
+        });
+        const subfolders: { id: string }[] = JSON.parse(subBody).files ?? [];
+        for (const sub of subfolders) {
+            const childQuery = encodeURIComponent(`'${sub.id}' in parents and trashed=false`);
+            const { body: childBody } = await driveRequest("GET", `https://www.googleapis.com/drive/v3/files?q=${childQuery}&fields=files(id)&pageSize=1000`, {
+                headers: getHeaders(),
+            });
+            const children: { id: string }[] = JSON.parse(childBody).files ?? [];
+            for (const child of children) {
+                await driveRequest("DELETE", `https://www.googleapis.com/drive/v3/files/${child.id}`, {
+                    headers: getHeaders(),
+                });
+            }
+            await driveRequest("DELETE", `https://www.googleapis.com/drive/v3/files/${sub.id}`, {
                 headers: getHeaders(),
             });
         }

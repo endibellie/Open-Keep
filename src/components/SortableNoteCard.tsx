@@ -28,4 +28,8 @@ const SortableNoteCard: React.FC<SortableNoteCardProps> = ({ listId, disabled, .
   );
 };
 
-export default SortableNoteCard;
+// Memoized so an unrelated Index re-render doesn't rebuild the `sortable`
+// prop object handed to NoteCard, which would defeat NoteCard's own memo.
+// useSortable still subscribes to the drag context, so drag state updates
+// (isDragging) keep flowing through.
+export default React.memo(SortableNoteCard);
